@@ -17,7 +17,7 @@ class BugtifyServiceProvider extends ServiceProvider
      */
     public function boot()
     {
-        $source = __DIR__ . '/../config/bugtify.php';
+        $source = __DIR__.'/../config/bugtify.php';
 
         if ($this->app instanceof LaravelApplication && $this->app->runningInConsole()) {
             $this->publishes([$source => base_path('config/bugtify.php')], 'config');
@@ -35,7 +35,7 @@ class BugtifyServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        $this->mergeConfigFrom(__DIR__ . '/../config/bugtify.php', 'config');
+        $this->mergeConfigFrom(__DIR__.'/../config/bugtify.php', 'config');
 
         $this->app->singleton('bugtify', function () {
             $config = config('bugtify');

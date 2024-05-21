@@ -1,9 +1,9 @@
 <?php
 
 return [
-    'default' => 'discord',
+    'default'                    => 'discord',
     'enabled_limit_notification' => env('BUGTIFY_LIMIT_ENABLED', false),
-    'max_limit_notification' => env('BUGTIFY_MAX_NOTIFY', 10),
+    'max_limit_notification'     => env('BUGTIFY_MAX_NOTIFY', 10),
 
     /*
     |--------------------------------------------------------------------------
@@ -17,15 +17,16 @@ return [
     |
     */
 
-    'limit_title' => env('BUGTIFY_TITLE_LIMIT', 1000),
+    'limit_title'       => env('BUGTIFY_TITLE_LIMIT', 1000),
     'limit_description' => env('BUGTIFY_DESCRIPTION_LIMIT', 1000),
 
     'discord' => [
-        'webhook' => env('BUGTIFY_DISCORD_WEBHOOK'),
+        'webhook'     => env('BUGTIFY_DISCORD_WEBHOOK'),
         'embed_color' => '15548997',
     ],
     'environments' => [
         'production',
         'staging',
+        'local'
     ],
 ];

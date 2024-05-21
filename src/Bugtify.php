@@ -4,6 +4,7 @@ namespace RabbitDigital\Bugtify;
 
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
+use GuzzleHttp\Exception\RequestException;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -100,7 +101,7 @@ class Bugtify
     {
         $request = app('request');
 
-        return [
+        $data = [
             'environment' => app()->environment(),
             'host'        => $request->getHost(),
             'method'      => $request->getMethod(),
@@ -110,11 +111,23 @@ class Bugtify
             'line'        => $exception->getLine(),
             'file'        => $exception->getFile(),
             'server'      => array_filter([
-                'protocol'        => $request->server('SERVER_PROTOCOL'),
-                'software'        => $request->server('SERVER_SOFTWARE'),
-                'php_version'     => PHP_VERSION,
+                'protocol'    => $request->server('SERVER_PROTOCOL'),
+                'software'    => $request->server('SERVER_SOFTWARE'),
+                'php_version' => PHP_VERSION,
             ]),
         ];
+
+        if ($exception instanceof RequestException) {
+            $httpRequest = $exception->getResponse();
+            dd($exception->getRequest());
+            $httpResponse = json_decode($httpRequest->getBody());
+
+            $data['response'] = $httpResponse;
+        }
+
+        dd($data);
+
+        return $data;
     }
 
     private function isSkipNotification(array $exceptionData): bool
