@@ -29,4 +29,23 @@ return [
         'staging',
         'local'
     ],
+
+    /*
+    |--------------------------------------------------------------------------
+    | Persistent data
+    |--------------------------------------------------------------------------
+    |
+    | Store data with specific storage driver
+    |
+    | Drivers: "file", "database", "null"
+    |
+    */
+
+    'storage' => [
+        'default' => env('BUGTIFY_STORAGE_DRIVER', 'file'),
+        'database' => [
+            'connection' => env('BUGTIFY_STORAGE_DB_CONNECTION'),
+            'table_name' => env('BUGTIFY_STORAGE_TABLE'),
+        ]
+    ],
 ];

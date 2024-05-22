@@ -5,7 +5,9 @@ namespace RabbitDigital\Bugtify;
 use GuzzleHttp\Client;
 use GuzzleHttp\Exception\GuzzleException;
 use GuzzleHttp\Exception\RequestException;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
@@ -35,6 +37,17 @@ class Bugtify
 
         if ($this->isSkipNotification($data)) {
             return;
+        }
+
+        if (config('bugtify.storage.default') == 'database') {
+            DB::table(config('bugtify.storage.database.table_name'))
+                ->insert([
+                    'id' => Str::uuid(),
+                    'service_name' => config('app.name'),
+                    'payload' => json_encode($data),
+                    'created_at' => Carbon::now(),
+                    'updated_at' => Carbon::now(),
+                ]);
         }
 
         try {
@@ -103,6 +116,7 @@ class Bugtify
 
         $data = [
             'environment' => app()->environment(),
+            'ip_address'  => $request->getClientIp(),
             'host'        => $request->getHost(),
             'method'      => $request->getMethod(),
             'fullUrl'     => $request->getUri(),
@@ -118,14 +132,15 @@ class Bugtify
         ];
 
         if ($exception instanceof RequestException) {
-            $httpRequest = $exception->getResponse();
-            dd($exception->getRequest());
-            $httpResponse = json_decode($httpRequest->getBody());
+            $exceptionRequest = $exception->getRequest();
+            $exceptionRequestDecode = json_decode($exceptionRequest->getBody());
 
-            $data['response'] = $httpResponse;
+            $exceptionResponse = $exception->getResponse();
+            $exceptionResponseDecode = json_decode($exceptionResponse->getBody());
+
+            $data['request'] = $exceptionRequestDecode;
+            $data['response'] = $exceptionResponseDecode;
         }
-
-        dd($data);
 
         return $data;
     }
