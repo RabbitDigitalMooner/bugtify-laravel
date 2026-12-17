@@ -108,11 +108,23 @@ class BugtifyTest extends TestCase
 
     public function test_password_and_pin_are_masked_in_every_sent_string()
     {
-        $leaks = ['Hunter2!secret', '482913', 'Pa55w0rd-xyz', '7391', 'topsecret99', 'n3wPass', '5555'];
+        $leaks = [
+            'Hunter2!secret',
+            '482913',
+            'Pa55w0rd-xyz',
+            '7391',
+            'topsecret99',
+            'n3wPass',
+            '5555',
+            'camel-pw-leak',
+            'esc-leak',
+        ];
         $exception = new Exception(
             'Login failed for {"username":"jane","password":"Hunter2!secret","card_pin":482913}'
-            . ' form_params: user_password=Pa55w0rd-xyz&PIN=7391&pwd=topsecret99'
+            . ' form_params: user_password=Pa55w0rd-xyz&PIN=7391&pwd=topsecret99&userPassword=camel-pw-leak'
             . " context: ['new_password' => 'n3wPass', 'Pin' => '5555'] Shipping: express"
+            . ' spinning=5 PinController.php:12'
+            . ' escaped {\\"password\\":\\"esc-leak\\"}'
         );
 
         $this->bugtify()->notifyException($exception);
@@ -122,8 +134,13 @@ class BugtifyTest extends TestCase
         }
         $description = $this->embed()['description'];
         $this->assertStringContainsString('"password":"[REDACTED]"', $description);
-        $this->assertStringContainsString('user_password=[REDACTED]&PIN=[REDACTED]&pwd=[REDACTED]', $description);
+        $this->assertStringContainsString('user_password=[REDACTED]', $description);
+        $this->assertStringContainsString('PIN=[REDACTED]', $description);
+        $this->assertStringContainsString('pwd=[REDACTED]', $description);
+        $this->assertStringContainsString('userPassword=[REDACTED]', $description);
         $this->assertStringContainsString('Shipping: express', $description);
+        $this->assertStringContainsString('spinning=5', $description);
+        $this->assertStringContainsString('PinController.php:12', $description);
         $this->assertStringContainsString('"username":"jane"', $description);
     }
 

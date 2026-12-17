@@ -15,6 +15,9 @@ use Psr\Http\Message\ResponseInterface;
 class Bugtify
 {
     private const TRACE_FRAMES = 8;
+    private const TITLE_CAP = 256;
+    private const DESCRIPTION_CAP = 3500;
+    private const FIELD_CAP = 1024;
     private const REDACTED = '[REDACTED]';
 
     private $webhookUrl;
@@ -63,30 +66,30 @@ class Bugtify
         $fields = [
             [
                 'name'   => 'Environment',
-                'value'  => $this->scrub((string) app()->environment(), 1024),
+                'value'  => $this->scrub((string) app()->environment(), self::FIELD_CAP),
                 'inline' => true,
             ],
             [
                 'name'  => 'Location',
-                'value' => $this->scrub($e->getFile() . ':' . $e->getLine(), 1024),
+                'value' => $this->scrub($e->getFile() . ':' . $e->getLine(), self::FIELD_CAP),
             ],
         ];
 
         $request = $this->requestLabel();
         if ($request !== '') {
-            $fields[] = ['name' => 'Request', 'value' => $this->scrub($request, 1024)];
+            $fields[] = ['name' => 'Request', 'value' => $this->scrub($request, self::FIELD_CAP)];
         }
 
         $trace = $this->safeTrace($e);
         if ($trace !== '') {
-            $fields[] = ['name' => 'Trace', 'value' => $this->scrub($trace, 1024)];
+            $fields[] = ['name' => 'Trace', 'value' => $this->scrub($trace, self::FIELD_CAP)];
         }
 
         $message = $this->safeMessage($e);
 
         return [
-            'title'       => $this->scrub(get_class($e), 256),
-            'description' => $this->scrub($message === '' ? '(no message)' : $message, 2000),
+            'title'       => $this->scrub(get_class($e), self::TITLE_CAP),
+            'description' => $this->scrub($message === '' ? '(no message)' : $message, self::DESCRIPTION_CAP),
             'color'       => $this->embedColor,
             'fields'      => $fields,
         ];
@@ -240,20 +243,75 @@ class Bugtify
      */
     private function mask(string $value): string
     {
-        $key = '[\w.\-\[\]]*?(?:password|passwd|pwd|pin)(?:[_\-]\w*)?\]?';
-        $assign = '\\\\?["\']?\s*(?:=>|:|=)\s*';
+        $patterns = [
+            // JSON string values, including escaped quotes from exception messages.
+            '/(\\\\?["\'])([^"\'\\\\]+)\1\s*:\s*(\\\\?["\'])(.*?)(\\\\?\3)/' => function (array $m): string {
+                if (! $this->isSecretKey($m[2])) {
+                    return $m[0];
+                }
 
-        $value = preg_replace(
-            '/(' . $key . $assign . '\\\\?(["\']))(.*?)(\\\\?\2)/i',
-            '$1' . self::REDACTED . '$4',
-            $value
-        );
+                return $m[1] . $m[2] . $m[1] . ':' . $m[3] . self::REDACTED . $m[5];
+            },
+            // JSON numeric values: "card_pin":482913
+            '/(\\\\?["\'])([^"\'\\\\]+)\1\s*:\s*(-?\d+)/' => function (array $m): string {
+                if (! $this->isSecretKey($m[2])) {
+                    return $m[0];
+                }
 
-        return preg_replace(
-            '/(' . $key . $assign . ')(?![\\\\"\'])[^\s&,;"\'}\]<>]+/i',
-            '$1' . self::REDACTED,
-            $value
-        );
+                return $m[1] . $m[2] . $m[1] . ':"' . self::REDACTED . '"';
+            },
+            // PHP array style: 'password' => 'secret'
+            "/'([^']+)'\\s*=>\\s*'([^']*)'/" => function (array $m): string {
+                if (! $this->isSecretKey($m[1])) {
+                    return $m[0];
+                }
+
+                return "'" . $m[1] . "' => '" . self::REDACTED . "'";
+            },
+            // Form / query: password=secret or PIN=1234
+            '/(^|[&?\s.,])([A-Za-z0-9_.\-\[\]]+)\s*=\s*([^&\s#]*)/' => function (array $m): string {
+                if (! $this->isSecretKey($m[2])) {
+                    return $m[0];
+                }
+
+                return $m[1] . $m[2] . '=' . self::REDACTED;
+            },
+            // Bare key: value pairs. Keys omit '.' so paths like PinController.php:12 stay intact.
+            '/(^|[\s,{])([A-Za-z0-9_\-\[\]]+)\s*:\s*([^\s,}&]+)/' => function (array $m): string {
+                if (! $this->isSecretKey($m[2])) {
+                    return $m[0];
+                }
+
+                return $m[1] . $m[2] . ': ' . self::REDACTED;
+            },
+        ];
+
+        foreach ($patterns as $pattern => $callback) {
+            $masked = preg_replace_callback($pattern, $callback, $value);
+            if (is_string($masked)) {
+                $value = $masked;
+            }
+        }
+
+        return $value;
+    }
+
+    /**
+     * A key is secret when one segment is password, passwd, pwd, or pin.
+     * Segments split on _, ., - and camelCase boundaries.
+     */
+    private function isSecretKey(string $key): bool
+    {
+        $key = trim($key, "[]\"'");
+        $parts = preg_split('/[_.\-\[\]]+|(?<=[a-z])(?=[A-Z])/', $key) ?: [];
+
+        foreach ($parts as $part) {
+            if ($part !== '' && in_array(strtolower($part), ['password', 'passwd', 'pwd', 'pin'], true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private function scrub(string $value, int $limit): string

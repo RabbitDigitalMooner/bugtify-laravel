@@ -62,7 +62,7 @@ What is never sent:
 - Request URLs with query strings or credentials, request or response bodies, and headers.
 - SQL text and query bindings.
 - Trace function arguments.
-- Values of `password` and `pin` style keys (`password`, `passwd`, `pwd`, `pin`, `user_password`, `card_pin`, any case). In JSON, form, query, `key: value` and `'key' => value` forms they are replaced with `[REDACTED]` in every string sent.
+- Values of `password` and `pin` style keys (`password`, `passwd`, `pwd`, `pin`, `user_password`, `card_pin`, `userPassword`, any case). In JSON, form, query, `key: value` and `'key' => value` forms they are replaced with `[REDACTED]` in every string sent.
 
 The masking is a last line of defense. Avoid putting secrets in exception messages.
 
