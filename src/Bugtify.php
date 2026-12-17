@@ -183,9 +183,6 @@ class Bugtify
         return 'SQLSTATE ' . $sqlState;
     }
 
-    /**
-     * Frames without arguments. Argument values can carry tokens and bound SQL.
-     */
     private function safeTrace(\Throwable $e): string
     {
         $lines = [];
@@ -202,9 +199,6 @@ class Bugtify
         return implode("\n", $lines);
     }
 
-    /**
-     * Collapses repeats of the same failure to one Discord post per window.
-     */
     private function throttleAllows(\Throwable $e): bool
     {
         if ($this->throttleSeconds <= 0) {
@@ -237,69 +231,99 @@ class Bugtify
         return 'bugtify:exception:' . md5(implode('|', $parts));
     }
 
-    /**
-     * Defense in depth for secrets the summaries above did not remove,
-     * such as form params embedded in a generic exception message.
-     */
     private function mask(string $value): string
     {
-        $patterns = [
-            // JSON string values, including escaped quotes from exception messages.
-            '/(\\\\?["\'])([^"\'\\\\]+)\1\s*:\s*(\\\\?["\'])(.*?)(\\\\?\3)/' => function (array $m): string {
+        $value = $this->maskJsonStringPairs($value);
+        $value = $this->maskJsonNumericPairs($value);
+        $value = $this->maskPhpArrayPairs($value);
+        $value = $this->maskFormOrQueryPairs($value);
+        $value = $this->maskBareColonPairsWithoutDots($value);
+
+        return $value;
+    }
+
+    private function maskJsonStringPairs(string $value): string
+    {
+        return $this->replace(
+            '/(\\\\?["\'])([^"\'\\\\]+)\1\s*:\s*(\\\\?["\'])(.*?)(\\\\?\3)/',
+            $value,
+            function (array $m): string {
                 if (! $this->isSecretKey($m[2])) {
                     return $m[0];
                 }
 
                 return $m[1] . $m[2] . $m[1] . ':' . $m[3] . self::REDACTED . $m[5];
-            },
-            // JSON numeric values: "card_pin":482913
-            '/(\\\\?["\'])([^"\'\\\\]+)\1\s*:\s*(-?\d+)/' => function (array $m): string {
+            }
+        );
+    }
+
+    private function maskJsonNumericPairs(string $value): string
+    {
+        return $this->replace(
+            '/(\\\\?["\'])([^"\'\\\\]+)\1\s*:\s*(-?\d+)/',
+            $value,
+            function (array $m): string {
                 if (! $this->isSecretKey($m[2])) {
                     return $m[0];
                 }
 
                 return $m[1] . $m[2] . $m[1] . ':"' . self::REDACTED . '"';
-            },
-            // PHP array style: 'password' => 'secret'
-            "/'([^']+)'\\s*=>\\s*'([^']*)'/" => function (array $m): string {
+            }
+        );
+    }
+
+    private function maskPhpArrayPairs(string $value): string
+    {
+        return $this->replace(
+            "/'([^']+)'\\s*=>\\s*'([^']*)'/",
+            $value,
+            function (array $m): string {
                 if (! $this->isSecretKey($m[1])) {
                     return $m[0];
                 }
 
                 return "'" . $m[1] . "' => '" . self::REDACTED . "'";
-            },
-            // Form / query: password=secret or PIN=1234
-            '/(^|[&?\s.,])([A-Za-z0-9_.\-\[\]]+)\s*=\s*([^&\s#]*)/' => function (array $m): string {
+            }
+        );
+    }
+
+    private function maskFormOrQueryPairs(string $value): string
+    {
+        return $this->replace(
+            '/(^|[&?\s.,])([A-Za-z0-9_.\-\[\]]+)\s*=\s*([^&\s#]*)/',
+            $value,
+            function (array $m): string {
                 if (! $this->isSecretKey($m[2])) {
                     return $m[0];
                 }
 
                 return $m[1] . $m[2] . '=' . self::REDACTED;
-            },
-            // Bare key: value pairs. Keys omit '.' so paths like PinController.php:12 stay intact.
-            '/(^|[\s,{])([A-Za-z0-9_\-\[\]]+)\s*:\s*([^\s,}&]+)/' => function (array $m): string {
+            }
+        );
+    }
+
+    private function maskBareColonPairsWithoutDots(string $value): string
+    {
+        return $this->replace(
+            '/(^|[\s,{])([A-Za-z0-9_\-\[\]]+)\s*:\s*([^\s,}&]+)/',
+            $value,
+            function (array $m): string {
                 if (! $this->isSecretKey($m[2])) {
                     return $m[0];
                 }
 
                 return $m[1] . $m[2] . ': ' . self::REDACTED;
-            },
-        ];
-
-        foreach ($patterns as $pattern => $callback) {
-            $masked = preg_replace_callback($pattern, $callback, $value);
-            if (is_string($masked)) {
-                $value = $masked;
             }
-        }
-
-        return $value;
+        );
     }
 
-    /**
-     * A key is secret when one segment is password, passwd, pwd, or pin.
-     * Segments split on _, ., - and camelCase boundaries.
-     */
+    private function replace(string $pattern, string $value, callable $callback): string
+    {
+        $masked = preg_replace_callback($pattern, $callback, $value);
+
+        return is_string($masked) ? $masked : $value;
+    }
+
     private function isSecretKey(string $key): bool
     {
         $key = trim($key, "[]\"'");
