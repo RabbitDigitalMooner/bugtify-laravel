@@ -35,10 +35,36 @@ Configure your Discord Webhook URL in your .env file:
 BUGTIFY_DISCORD_WEBHOOK=your-discord-webhook-here
 ```
 
-If you need to avoid to send notification with the same error can configure with option below
+Optional settings:
 ```dotenv
-BUGTIFY_LIMIT_ENABLED=true
+# Send the same failure at most once per window (seconds). 0 disables the throttle.
+BUGTIFY_THROTTLE_SECONDS=60
+# Connect and response timeout for the webhook call (seconds).
+BUGTIFY_TIMEOUT=1
 ```
+
+Alerts are sent only when the app environment is listed in `environments` (default `production` and `staging`).
+If the webhook is empty, Bugtify logs a warning and sends nothing. The throttle uses `Cache::add`, so use a cache store shared by all workers.
+
+## What is sent to Discord
+
+Each alert is one embed with:
+
+- **Title**: the exception class name.
+- **Description**: a safe summary.
+  - Guzzle HTTP errors: `HTTP {status} {host}` or `HTTP connection failed {host}`.
+  - `QueryException`: `SQLSTATE {code}`.
+  - Anything else: the exception message.
+- **Environment**, **Location** (`file:line`), **Request** (`METHOD path`), and **Trace** (first 8 frames, function names only).
+
+What is never sent:
+
+- Request URLs with query strings or credentials, request or response bodies, and headers.
+- SQL text and query bindings.
+- Trace function arguments.
+- Values of `password` and `pin` style keys (`password`, `passwd`, `pwd`, `pin`, `user_password`, `card_pin`, any case). In JSON, form, query, `key: value` and `'key' => value` forms they are replaced with `[REDACTED]` in every string sent.
+
+The masking is a last line of defense. Avoid putting secrets in exception messages.
 
 ## Installation on Lumen
 The Bugtify can be installed with [Composer](https://getcomposer.org/). Run this command:
