@@ -2,23 +2,31 @@
 
 return [
     'default' => 'discord',
-    'enabled_limit_notification' => env('BUGTIFY_LIMIT_ENABLED', false),
-    'max_limit_notification' => env('BUGTIFY_MAX_NOTIFY', 10),
 
     /*
     |--------------------------------------------------------------------------
-    | Message length limitation
+    | Throttle
     |--------------------------------------------------------------------------
     |
-    | We add support for a free discord users when type up to 2000 characters
-    | per message. Discord will reject the request and notify will not display.
-    | you can specify the length for title and description to control it not over
-    | limitation.
+    | Repeats of the same failure (same class and location, or the same HTTP
+    | or SQL fingerprint) are sent once per window. Uses Cache::add, so the
+    | cache store must be shared across workers. Set 0 to disable.
     |
     */
 
-    'limit_title' => env('BUGTIFY_TITLE_LIMIT', 1000),
-    'limit_description' => env('BUGTIFY_DESCRIPTION_LIMIT', 1000),
+    'throttle_seconds' => env('BUGTIFY_THROTTLE_SECONDS', 60),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Webhook timeout
+    |--------------------------------------------------------------------------
+    |
+    | Seconds to wait for Discord to connect and respond. Keep it short so a
+    | slow webhook never stalls the request that raised the exception.
+    |
+    */
+
+    'timeout' => env('BUGTIFY_TIMEOUT', 1),
 
     'discord' => [
         'webhook' => env('BUGTIFY_DISCORD_WEBHOOK'),

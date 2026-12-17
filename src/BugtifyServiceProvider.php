@@ -35,7 +35,7 @@ class BugtifyServiceProvider extends ServiceProvider
      */
     public function register()
     {
-        $this->mergeConfigFrom(__DIR__ . '/../config/bugtify.php', 'config');
+        $this->mergeConfigFrom(__DIR__ . '/../config/bugtify.php', 'bugtify');
 
         $this->app->singleton('bugtify', function () {
             $config = config('bugtify');
